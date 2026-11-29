@@ -283,14 +283,14 @@ const Practice = {
     App.el.querySelector('.seg.filt').innerHTML = F.map(([k, l]) => `<button type="button" data-f="${k}" class="${rv.filter === k ? 'on' : ''}">${l}<span class="c">${counts[k]}</span></button>`).join('');
     App.el.querySelectorAll('.seg.filt button').forEach(b => b.onclick = () => { rv.filter = b.dataset.f; rv.limit = 25; this.renderSessionList(s); });
     const idx = s.qids.map((_, i) => i).filter(i => rv.filter === 'all' || (rv.filter === 'fl' ? s.flag && s.flag[i] : st(i) === rv.filter));
-    const html = idx.slice(0, rv.limit).map(i => reviewCard(pq(s.qids[i]), s.ans[i], `Pregunta ${i + 1}`, `R${s.qids[i].split('-')[0]}`, st(i), s.flag && s.flag[i], s.qt[i])).join('') || `<div class="empty-note">No hay preguntas en este filtro.</div>`;
+    const html = idx.slice(0, rv.limit).map(i => reviewCard(pq(s.qids[i]), s.ans[i], `Pregunta ${i + 1}`, `R${s.qids[i].split('-')[0]}`, st(i), s.flag && s.flag[i], s.qt[i], pvig(s.qids[i]))).join('') || `<div class="empty-note">No hay preguntas en este filtro.</div>`;
     const list = App.el.querySelector('#qlist');
     list.innerHTML = html + (idx.length > rv.limit ? `<div class="more"><button class="btn ghost" type="button">Mostrar más (${idx.length - rv.limit} restantes)</button></div>` : '<div style="height:50px"></div>');
     const more = list.querySelector('.more button'); if (more) more.onclick = () => { rv.limit += 25; this.renderSessionList(s); };
   },
 };
 
-function reviewCard(q, a, label, tag, st, flagged, secs) {
+function reviewCard(q, a, label, tag, st, flagged, secs, vig) {
   const pillTxt = { ok: 'Correcta', ko: 'Incorrecta', na: 'Sin responder' }[st];
   const opts = q.o.map((o, k) => {
     const isC = k === q.c, isU = a === k;
@@ -299,7 +299,7 @@ function reviewCard(q, a, label, tag, st, flagged, secs) {
   }).join('');
   return `<article class="qrev ${st}"><div class="qh"><span class="qn">${label}</span><span class="pill ${st}">${pillTxt}</span>${flagged ? `<span class="flagged">${icon('flag')} Marcada</span>` : ''}
     <span class="qmeta"><span>${tag}</span>${secs != null ? `<span>${mmss(secs)} en la pregunta</span>` : ''}</span></div>
-    <div class="qbody"><div class="stem">${q.stem}</div>${opts}${q.f ? `<div class="fbx"><div class="fbh">Explicación</div>${q.f}</div>` : ''}</div></article>`;
+    <div class="qbody">${vigBlock(vig)}<div class="stem">${q.stem}</div>${opts}${q.f ? `<div class="fbx"><div class="fbh">Explicación</div>${q.f}</div>` : ''}</div></article>`;
 }
 
 /* ---------------- study-mode quiz (Prometric look) ---------------- */
@@ -404,7 +404,7 @@ const PQuiz = {
       verdict = `<div class="verdict-bar ${ok ? 'good' : 'bad'}">${icon(ok ? 'check' : 'close')}<b>${ok ? 'Correct' : 'Incorrect'}</b>${ok ? '' : `<span>Correct answer: ${'ABC'[q.c]}</span>`}</div>
         ${q.f ? `<div class="explain"><div class="eh">Explanation</div>${q.f}</div>` : ''}`;
     }
-    this.$('.item').innerHTML = `<div class="stem">${q.stem}</div><div class="answer-options ${done ? 'locked' : ''}">${opts}</div>${verdict}`;
+    this.$('.item').innerHTML = `${vigBlock(pvig(c.qids[i]))}<div class="stem">${q.stem}</div><div class="answer-options ${done ? 'locked' : ''}">${opts}</div>${verdict}`;
     this.$('.content-holder').scrollTop = 0;
     this.$('.back').disabled = i === 0;
     this.$('.next').disabled = i === c.qids.length - 1;

@@ -239,3 +239,17 @@ mark.hl{background:#ffff00;color:inherit;padding:0}
 .nav-button .res.good{display:block;background:#9be36c}
 .nav-button .res.bad{display:block;background:#ff7b6e}
 .pq .nav-button.nav-flagged .fl{left:auto;right:18px}
+
+/* vignette (shared case) */
+details.vig{margin:0 0 12px;border:1px solid #c9ccce;border-left:4px solid #4d4c4d;background:#fff}
+details.vig>summary{cursor:pointer;list-style:none;padding:7px 12px;background:#eef0f1;font-family:"Open Sans",sans-serif;font-size:13px;display:flex;gap:10px;align-items:baseline;user-select:none}
+details.vig>summary::-webkit-details-marker{display:none}
+details.vig>summary span{font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#333}
+details.vig>summary em{font-style:normal;color:#666}
+details.vig>summary::after{content:"ocultar";margin-left:auto;color:#0773be;font-size:12px}
+details.vig:not([open])>summary::after{content:"mostrar"}
+details.vig .vbody{padding:10px 14px;line-height:22px;max-height:46vh;overflow:auto}
+details.vig .vbody p{margin:0 0 10px}
+details.vig .vbody table{border-collapse:collapse;margin:6px 0 12px;font-size:15px;line-height:19px}
+details.vig .vbody td,details.vig .vbody th{border:1px solid #9a9a9a;padding:4px 8px;vertical-align:top;text-align:left}
+details.vig .vbody img{max-width:100%}

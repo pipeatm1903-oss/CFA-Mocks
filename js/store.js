@@ -107,6 +107,9 @@ async function importAnyBank(file) {
 }
 function reading(r) { return PBANK.readings.find(x => x.r === r); }
 function pq(qid) { const [r, i] = qid.split('-').map(Number); return reading(r).qs[i]; }
+/* shared case (vignette) of a question, if any */
+function pvig(qid) { const [r, i] = qid.split('-').map(Number); const R = reading(r), q = R.qs[i]; return q && q.vi != null && R.vig ? R.vig[q.vi] : ''; }
+function vigBlock(v) { return v ? `<details class="vig" open><summary><span>Vignette</span><em>caso común a varias preguntas</em></summary><div class="vbody">${v}</div></details>` : ''; }
 
 /* ---------------- localStorage state ---------------- */
 const LS_KEY = 'cfaMockExams.v1';

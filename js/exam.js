@@ -22,7 +22,7 @@ const Exam = {
 
   /* ---------- lifecycle ---------- */
   newAttempt(mock) {
-    Store.data.current = {
+    MX().current = {
       id: 'a' + Date.now(), mock, startedAt: new Date().toISOString(),
       session: 1, phase: 'start', timerMode: 'section', done: {},
       ...this.blankSession(),
@@ -38,7 +38,7 @@ const Exam = {
   },
   open(onExit) {
     this.onExit = onExit;
-    this.cur = Store.data.current;
+    this.cur = MX().current;
     if (!this.cur) return;
     this.qs = getQuestions(this.cur.mock, this.cur.session);
     this.buildShell();
@@ -51,7 +51,7 @@ const Exam = {
     if (this.root) this.root.remove();
     this.root = null;
   },
-  save() { Store.data.current = this.cur; Store.save(); },
+  save() { MX().current = this.cur; Store.save(); },
 
   /* ---------- timer ---------- */
   startTimer() {
@@ -554,8 +554,8 @@ const Exam = {
       this.render();
     } else {
       const att = { id: c.id, mock: c.mock, startedAt: c.startedAt, finishedAt: new Date().toISOString(), s: c.done };
-      Store.data.attempts.push(att);
-      Store.data.current = null;
+      MX().attempts.push(att);
+      MX().current = null;
       Store.save();
       this.close();
       this.onExit && this.onExit({ finished: att.id });

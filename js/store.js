@@ -51,10 +51,23 @@ const DB = (() => {
   return { get, set };
 })();
 
-let BANK = null; // { mocks: { '1': { '1': [q...], '2': [q...] } } }
+let BANK = null;   // Mock Exams 2026: { mocks: { '1': { '1': [q...], '2': [q...] } } }
+let BANK27 = null; // Mock Exams 2027: same format, year 2027, keys A, B, 1..6 (order in .order)
+let MY = 2026;     // which mock year the UI is working on (set by the route)
+function curBank() { return MY === 2027 ? BANK27 : BANK; }
+/* mock state of the active year: 2026 lives at the top level (historic key), 2027 in data.m27 */
+function MX() { return MY === 2027 ? Store.data.m27 : Store.data; }
+function inYear(y, f) { const o = MY; MY = y; try { return f(); } finally { MY = o; } }
+function mockKeys() {
+  if (MY === 2027) return BANK27 ? (BANK27.order || Object.keys(BANK27.mocks)) : [];
+  return Array.from({ length: N_MOCKS }, (_, k) => k + 1);
+}
+/* 2026 mocks are numbers (historic), 2027 mocks are strings ('A', '1'...) */
+function mkey(v) { return MY === 2027 ? String(v) : +v; }
 
 async function loadBank() {
   try { BANK = await DB.get('bank'); } catch (e) { BANK = null; }
+  try { BANK27 = await DB.get('bank27'); } catch (e) { BANK27 = null; }
   if (!BANK) {
     // Optional: a data file placed next to the app (local use only)
     try {
@@ -65,7 +78,7 @@ async function loadBank() {
   return BANK;
 }
 function validBank(j) {
-  return j && j.format === 'cfa-mocks' && j.mocks && Object.keys(j.mocks).length >= 1 &&
+  return j && j.format === 'cfa-mocks' && j.year !== 2027 && j.mocks && Object.keys(j.mocks).length >= 1 &&
     Array.isArray(j.mocks['1']?.['1']);
 }
 async function importBank(file) {
@@ -76,7 +89,8 @@ async function importBank(file) {
   BANK = j;
   return j;
 }
-function getQuestions(mock, session) { return BANK.mocks[String(mock)][String(session)]; }
+function validBank27(j) { return j && j.format === 'cfa-mocks' && j.year === 2027 && j.mocks && Object.keys(j.mocks).length >= 1; }
+function getQuestions(mock, session) { return curBank().mocks[String(mock)][String(session)]; }
 
 /* ---------------- Practice bank (CFA 2027 practice questions) ---------------- */
 let PBANK = null; // { readings: [{ r, t, title, qs: [...] }] }
@@ -88,6 +102,7 @@ const PTOPICS = [
 ];
 const PTOPIC_NAME = Object.fromEntries(PTOPICS.map(t => [t.k, t.name]));
 function validPractice(j) { return j && j.format === 'cfa-practice' && Array.isArray(j.readings) && j.readings.length > 0; }
+function validPracticeNew(j) { return validPractice(j) && !!j.ids; }
 async function loadPractice() {
   try { PBANK = await DB.get('practice'); } catch (e) { PBANK = null; }
   if (!PBANK) {
@@ -101,14 +116,37 @@ async function loadPractice() {
 /* Import either data file; returns 'mocks' or 'practice' */
 async function importAnyBank(file) {
   const j = JSON.parse(await file.text());
+  if (validBank27(j)) { await DB.set('bank27', j); BANK27 = j; return 'mocks27'; }
   if (validBank(j)) { await DB.set('bank', j); BANK = j; return 'mocks'; }
-  if (validPractice(j)) { await DB.set('practice', j); PBANK = j; return 'practice'; }
-  throw new Error('El archivo no es de preguntas de esta app (mocks-cfa-2026.json o practice-cfa-2027.json).');
+  if (validPractice(j) && !j.ids) throw new Error('Este es el archivo antiguo de Practice. Elige el nuevo practice-cfa-2027.json (el que incluye el Practice Pack).');
+  if (validPracticeNew(j)) { await DB.set('practice', j); PBANK = j; PIX.clear(); if (migratePractice(Store.data.practice)) Store.save(); return 'practice'; }
+  throw new Error('El archivo no es de preguntas de esta app (mocks-cfa-2026.json, mocks-cfa-2027.json o practice-cfa-2027.json).');
 }
 function reading(r) { return PBANK.readings.find(x => x.r === r); }
-function pq(qid) { const [r, i] = qid.split('-').map(Number); return reading(r).qs[i]; }
+/* question ids are "<reading>-<id>", the id stays the same when the CFA adds or reorders questions */
+const PIX = new Map();
+function pq(qid) {
+  const p = qid.indexOf('-'), R = reading(+qid.slice(0, p)); if (!R) return undefined;
+  let ix = PIX.get(R); if (!ix) { ix = new Map(R.qs.map((q, i) => [q.id ?? String(i), q])); PIX.set(R, ix); }
+  return ix.get(qid.slice(p + 1));
+}
 /* shared case (vignette) of a question, if any */
-function pvig(qid) { const [r, i] = qid.split('-').map(Number); const R = reading(r), q = R.qs[i]; return q && q.vi != null && R.vig ? R.vig[q.vi] : ''; }
+function pvig(qid) { const R = reading(+qid.split('-')[0]), q = pq(qid); return q && q.vi != null && R.vig ? R.vig[q.vi] : ''; }
+/* the question file is the new one (stable ids) */
+function practiceReady() { return !!(PBANK && PBANK.ids); }
+/* old history used "<reading>-<position>": move it to the stable ids (idempotent) */
+function migratePractice(P) {
+  const mig = PBANK && PBANK.mig; if (!mig || !P) return false;
+  const old = k => /^\d+-\d+$/.test(k);
+  const m = k => (old(k) && mig[k]) || k;
+  let ch = false;
+  if (P.log) for (const k of Object.keys(P.log)) if (old(k) && mig[k]) {
+    const nk = mig[k]; P.log[nk] = [...(P.log[nk] || []), ...P.log[k]].sort((a, b) => a[0] - b[0]); delete P.log[k]; ch = true;
+  }
+  for (const s of [...(P.sessions || []), P.current].filter(Boolean))
+    if (s.qids && s.qids.some(old)) { s.qids = s.qids.map(m); ch = true; }
+  return ch;
+}
 function vigBlock(v) { return v ? `<details class="vig" open><summary><span>Vignette</span><em>caso común a varias preguntas</em></summary><div class="vbody">${v}</div></details>` : ''; }
 
 /* ---------------- localStorage state ---------------- */
@@ -123,6 +161,11 @@ const Store = {
     this.data.topicOverrides ||= {};
     this.data.prefs ||= { theme: null };
     this.data.deleted ||= [];
+    this.data.m27 ||= {};                  // Mock Exams 2027: own attempts, in-progress mock and history
+    this.data.m27.attempts ||= [];
+    this.data.m27.current ||= null;
+    this.data.m27.topicOverrides ||= {};
+    this.data.m27.deleted ||= [];
     this.data.practice ||= {};
     this.data.practice.log ||= {};        // qid -> [[timestamp, answerIdx, correct(0/1), seconds]]
     this.data.practice.sessions ||= [];   // finished quizzes
@@ -133,6 +176,7 @@ const Store = {
     if (!fromSync) {
       this.data.savedAt = Date.now();
       if (this.data.current) this.data.current.savedAt = this.data.savedAt;
+      if (this.data.m27 && this.data.m27.current) this.data.m27.current.savedAt = this.data.savedAt;
       if (this.data.practice && this.data.practice.current) this.data.practice.current.savedAt = this.data.savedAt;
     }
     try { localStorage.setItem(LS_KEY, JSON.stringify(this.data)); }
@@ -151,7 +195,7 @@ const Store = {
 
 /* ---------------- scoring helpers ---------------- */
 function topicOf(mock, session, i) {
-  return Store.data.topicOverrides[`${mock}-${session}-${i}`] || getQuestions(mock, session)[i].t;
+  return MX().topicOverrides[`${mock}-${session}-${i}`] || getQuestions(mock, session)[i].t;
 }
 function scoreSession(mock, session, ans) {
   const qs = getQuestions(mock, session);

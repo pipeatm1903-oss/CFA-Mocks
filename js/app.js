@@ -1,12 +1,14 @@
 /* App shell: home (mock board), results/review and performance tracker. */
 const App = {
   el: null,
+  base: '#/mocks',
   async init() {
     Store.load();
     Sync.load();
     this.el = document.getElementById('app');
     await loadBank();
     await loadPractice();
+    if (migratePractice(Store.data.practice)) Store.save();
     window.addEventListener('hashchange', () => this.route());
     this.route();
     document.addEventListener('visibilitychange', () => {
@@ -26,19 +28,22 @@ const App = {
     const h = location.hash || '#/';
     if (h.startsWith('#/practice')) return Practice.route(h);
     if (h.startsWith('#/mocks')) {
-      if (!BANK) return this.renderImport('mocks');
-      if (h.startsWith('#/mocks/tracker')) return this.renderTracker();
-      if (h.startsWith('#/mocks/result/')) return this.renderResult(h.split('/')[3]);
+      MY = h.startsWith('#/mocks27') ? 2027 : 2026;
+      this.base = MY === 2027 ? '#/mocks27' : '#/mocks';
+      if (!curBank()) return this.renderImport(MY === 2027 ? 'mocks27' : 'mocks');
+      if (h.startsWith(this.base + '/tracker')) return this.renderTracker();
+      if (h.startsWith(this.base + '/result/')) return this.renderResult(h.split('/')[3]);
       return this.renderHome();
     }
+    MY = 2026;
     return this.renderLauncher();
   },
   shell(section, active, inner) {
     if (inner === undefined) { inner = active; active = section; section = 'mocks'; }
     const tabs = section === 'practice'
       ? [['#/practice', 'ptopics', 'book', 'Topics'], ['#/practice/custom', 'pcustom', 'gear', 'Custom Quiz'], ['#/practice/tracker', 'ptracker', 'chart', 'Performance Tracker']]
-      : section === 'mocks' ? [['#/mocks', 'home', 'home', 'Mock Exams'], ['#/mocks/tracker', 'tracker', 'chart', 'Performance Tracker']] : [];
-    const sub = section === 'practice' ? 'Practice Questions 2027' : section === 'mocks' ? 'Mock Exams 2026' : 'Level I · Febrero 2027';
+      : section === 'mocks' ? [[this.base, 'home', 'home', 'Mock Exams'], [this.base + '/tracker', 'tracker', 'chart', 'Performance Tracker']] : [];
+    const sub = section === 'practice' ? 'Practice Questions 2027' : section === 'mocks' ? `Mock Exams ${MY}` : 'Level I · Febrero 2027';
     this.el.innerHTML = `
       <div class="topbar"><div class="wrap">
         <a class="brand" href="#/"><div class="mark">L I</div><div><div class="t1">CFA Level I</div><div class="t2">${sub}</div></div></a>
@@ -51,27 +56,35 @@ const App = {
 
   /* ---------------- launcher ---------------- */
   renderLauncher() {
-    const atts = Store.data.attempts;
-    const mavg = atts.length ? atts.reduce((x, a) => x + attemptTotals(a).pct, 0) / atts.length : null;
-    const g = PBANK ? PS.global() : null;
-    const cur = Store.data.current, pcur = Store.data.practice.current;
+    const ystats = y => inYear(y, () => {
+      const atts = MX().attempts, ok = !!curBank();
+      return { ok, n: atts.length, nm: ok ? mockKeys().length : 8, cur: MX().current,
+        avg: ok && atts.length ? atts.reduce((x, a) => x + attemptTotals(a).pct, 0) / atts.length : null };
+    });
+    const tile = (y, h, cls) => {
+      const t = ystats(y);
+      return `<button class="lside ${cls}" type="button" data-h="${h}">
+          <span class="eyebrow">Simulación de examen</span>
+          <span class="lnum">${t.nm}</span>
+          <span class="ltitle">Mock Exams ${y}</span>
+          <span class="ldesc">Exámenes completos de 180 preguntas con la interfaz de Prometric, 2 sesiones de 2 h 15 min.</span>
+          <span class="lstats">${t.ok ? `<span><b>${t.n}</b> ${t.n === 1 ? 'mock hecho' : 'mocks hechos'}</span><span>Media <b>${t.avg == null ? '—' : pct(t.avg)}</b></span>` : '<span>Pendiente de cargar las preguntas</span>'}</span>
+          ${t.cur ? `<span class="lcur">${icon('play')} Mock ${t.cur.mock} en curso</span>` : ''}
+          <span class="lgo">Entrar ${icon('chevR')}</span>
+        </button>`;
+    };
+    const g = practiceReady() ? PS.global() : null;
+    const pcur = Store.data.practice.current;
     this.shell('none', '', `
       <div class="launch">
-        <button class="lside" type="button" data-h="#/mocks">
-          <span class="eyebrow">Simulación de examen</span>
-          <span class="lnum">${BANK ? Object.keys(BANK.mocks).length : 8}</span>
-          <span class="ltitle">Mock Exams 2026</span>
-          <span class="ldesc">Exámenes completos de 180 preguntas con la interfaz de Prometric, 2 sesiones de 2 h 15 min.</span>
-          <span class="lstats">${BANK ? `<span><b>${atts.length}</b> ${atts.length === 1 ? 'mock hecho' : 'mocks hechos'}</span><span>Media <b>${mavg == null ? '—' : pct(mavg)}</b></span>` : '<span>Pendiente de cargar las preguntas</span>'}</span>
-          ${cur ? `<span class="lcur">${icon('play')} Mock ${cur.mock} en curso</span>` : ''}
-          <span class="lgo">Entrar ${icon('chevR')}</span>
-        </button>
+        ${tile(2026, '#/mocks', '')}
+        ${tile(2027, '#/mocks27', 'y27')}
         <button class="lside alt" type="button" data-h="#/practice">
           <span class="eyebrow">Estudio por reading</span>
-          <span class="lnum">${PBANK ? PBANK.readings.length : 102}</span>
+          <span class="lnum">${practiceReady() ? PBANK.readings.reduce((n, x) => n + x.qs.length, 0).toLocaleString('es-ES') : 102}</span>
           <span class="ltitle">Practice Questions 2027</span>
           <span class="ldesc">Las preguntas oficiales de práctica por topic y reading, en modo estudio, con custom quiz.</span>
-          <span class="lstats">${g ? `<span><b>${g.done.toLocaleString('es-ES')}</b>/${g.n.toLocaleString('es-ES')} respondidas</span><span>Acierto <b>${accTxt(g.acc)}</b></span>` : '<span>Pendiente de cargar las preguntas</span>'}</span>
+          <span class="lstats">${g ? `<span><b>${g.done.toLocaleString('es-ES')}</b>/${g.n.toLocaleString('es-ES')} respondidas</span><span>Acierto <b>${accTxt(g.acc)}</b></span>` : (PBANK ? '<span>Carga el archivo nuevo de preguntas</span>' : '<span>Pendiente de cargar las preguntas</span>')}</span>
           ${pcur ? `<span class="lcur">${icon('play')} Quiz en curso</span>` : ''}
           <span class="lgo">Entrar ${icon('chevR')}</span>
         </button>
@@ -81,9 +94,10 @@ const App = {
 
   /* ---------------- import ---------------- */
   renderImport(kind = 'mocks') {
-    const file = kind === 'practice' ? 'practice-cfa-2027.json' : 'mocks-cfa-2026.json';
-    this.shell(kind, '', `<div class="import" id="drop">
-        <h2>Carga las preguntas ${kind === 'practice' ? 'de Practice 2027' : 'de los mocks'}</h2>
+    const file = kind === 'practice' ? 'practice-cfa-2027.json' : kind === 'mocks27' ? 'mocks-cfa-2027.json' : 'mocks-cfa-2026.json';
+    this.shell(kind === 'practice' ? 'practice' : 'mocks', '', `<div class="import" id="drop">
+        <h2>Carga las preguntas ${kind === 'practice' ? 'de Practice 2027' : `de los mocks ${kind === 'mocks27' ? 2027 : 2026}`}</h2>
+        ${kind === 'practice' && PBANK ? '<p><b>Hay una versión nueva de las preguntas</b> (con el Practice Pack). Tu historial se mantiene: cada respuesta se engancha a su pregunta.</p>' : ''}
         <p>Selecciona el archivo <b>${file}</b>. Solo hace falta una vez: las preguntas se quedan guardadas en este ordenador y nunca se suben a internet.</p>
         <label class="btn">${icon('upload')} Elegir archivo<input type="file" accept=".json,application/json" hidden></label>
         <div class="err" hidden></div>
@@ -101,24 +115,24 @@ const App = {
 
   /* ---------------- home ---------------- */
   mockStats(m) {
-    const atts = Store.data.attempts.filter(a => a.mock === m);
+    const atts = MX().attempts.filter(a => a.mock === m);
     const ps = atts.map(a => attemptTotals(a).pct);
     return { n: atts.length, avg: ps.length ? ps.reduce((x, y) => x + y, 0) / ps.length : null, last: ps[ps.length - 1] };
   },
   renderHome() {
-    const cur = Store.data.current;
+    const cur = MX().current;
     let banner = '';
     if (cur) {
       const where = cur.phase === 'break' ? 'en la pausa entre sesiones' : `Sesión ${cur.session} · ${cur.phase === 'start' ? 'sin empezar' : `${hms(cur.remaining)} restantes`}`;
       banner = `<div class="resume"><div><b>Mock Exam ${cur.mock} en curso</b> · ${where}</div>
         <div class="acts"><button class="btn" data-a="resume">${icon('play')} Continuar</button><button class="btn ondark" data-a="abandon">Abandonar</button></div></div>`;
     }
-    const tiles = Array.from({ length: N_MOCKS }, (_, k) => {
-      const m = k + 1, s = this.mockStats(m), inprog = cur && cur.mock === m;
+    const tiles = mockKeys().map(m => {
+      const s = this.mockStats(m), inprog = cur && cur.mock === m;
       return `<button class="mock ${inprog ? 'inprog' : ''}" type="button" data-m="${m}">
         <span class="go">${icon('play')}</span>
         <span class="lab">${inprog ? 'En curso' : 'Mock Exam'}</span>
-        <span class="num">${String(m).padStart(2, '0')}</span>
+        <span class="num">${MY === 2027 ? m : String(m).padStart(2, '0')}</span>
         <span class="meta"><span>Completado <b>${s.n}</b> ${s.n === 1 ? 'vez' : 'veces'}</span><span>Media <b>${s.avg == null ? '—' : pct(s.avg)}</b></span></span>
         <span class="meter">${s.avg == null ? '' : `<i style="width:${s.avg}%"></i>`}<span class="pass" title="70 %"></span></span>
       </button>`;
@@ -127,17 +141,17 @@ const App = {
       <div class="phead"><div><div class="eyebrow">CFA Level I · Febrero 2027</div><h1>Elige un mock</h1>
         <div class="sub">180 preguntas en 2 sesiones de 2 h 15 min, con pausa opcional de 30 min. La línea marca el 70 %.</div></div></div>
       ${banner}<div class="board">${tiles}</div>`);
-    this.el.querySelectorAll('.mock').forEach(b => b.onclick = () => this.startMock(+b.dataset.m));
+    this.el.querySelectorAll('.mock').forEach(b => b.onclick = () => this.startMock(mkey(b.dataset.m)));
     const r = this.el.querySelector('[data-a=resume]'); if (r) r.onclick = async () => { r.disabled = true; await Sync.syncNow(); this.openExam(); };
     const a = this.el.querySelector('[data-a=abandon]');
-    if (a) a.onclick = () => { if (confirm('¿Abandonar el mock en curso? Se perderán las respuestas de este intento.')) { Store.data.deleted.push(Store.data.current.id); Store.data.current = null; Store.save(); this.renderHome(); } };
+    if (a) a.onclick = () => { if (confirm('¿Abandonar el mock en curso? Se perderán las respuestas de este intento.')) { MX().deleted.push(MX().current.id); MX().current = null; Store.save(); this.renderHome(); } };
   },
   startMock(m) {
-    const cur = Store.data.current;
+    const cur = MX().current;
     if (cur) {
       if (cur.mock === m) return this.openExam();
       if (!confirm(`Tienes el Mock ${cur.mock} en curso. ¿Abandonarlo y empezar el Mock ${m}?`)) return;
-      Store.data.deleted.push(cur.id);
+      MX().deleted.push(cur.id);
     }
     Exam.newAttempt(m);
     this.openExam();
@@ -146,16 +160,16 @@ const App = {
     this.el.innerHTML = '';
     Exam.open(res => {
       Sync.flush();
-      if (res && res.finished) location.hash = '#/mocks/result/' + res.finished;
-      else location.hash = '#/mocks';
+      if (res && res.finished) location.hash = this.base + '/result/' + res.finished;
+      else location.hash = this.base;
       this.route();
     });
   },
 
   /* ---------------- results / review ---------------- */
   renderResult(id) {
-    const att = Store.data.attempts.find(a => a.id === id);
-    if (!att) { location.hash = '#/mocks/tracker'; return; }
+    const att = MX().attempts.find(a => a.id === id);
+    if (!att) { location.hash = this.base + '/tracker'; return; }
     const T = attemptTotals(att);
     const s1 = att.s[1] ? scoreSession(att.mock, 1, att.s[1].ans) : 0;
     const s2 = att.s[2] ? scoreSession(att.mock, 2, att.s[2].ans) : 0;
@@ -176,7 +190,7 @@ const App = {
       <div class="panel"><h3>Nota por área</h3><div class="hint">Porcentaje de aciertos en cada área del temario en este intento.</div>${this.areaBars(ts)}</div>
       <div class="rv-bar"><div class="seg sess"></div><div class="seg filt"></div></div>
       <div id="qlist"></div>`);
-    this.el.querySelector('[data-a=back]').onclick = () => history.length > 1 ? history.back() : (location.hash = '#/mocks/tracker');
+    this.el.querySelector('[data-a=back]').onclick = () => history.length > 1 ? history.back() : (location.hash = this.base + '/tracker');
     this.renderReviewList(att);
   },
   renderReviewList(att) {
@@ -211,7 +225,7 @@ const App = {
     const more = list.querySelector('.more button'); if (more) more.onclick = () => { rv.limit += 30; this.renderReviewList(att); };
     list.querySelectorAll('select').forEach(sl => sl.onchange = () => {
       const key = `${att.mock}-${s}-${sl.dataset.i}`;
-      Store.data.topicOverrides[key] = sl.value;
+      MX().topicOverrides[key] = sl.value;
       Store.save();
       const y = window.scrollY; this.renderResult(att.id); window.scrollTo(0, y);
     });
@@ -228,7 +242,7 @@ const App = {
 
   /* ---------------- tracker ---------------- */
   renderTracker() {
-    const atts = [...Store.data.attempts].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
+    const atts = [...MX().attempts].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
     const rows = atts.map(a => ({ a, T: attemptTotals(a), s1: a.s[1] ? scoreSession(a.mock, 1, a.s[1].ans) : 0, s2: a.s[2] ? scoreSession(a.mock, 2, a.s[2].ans) : 0 }));
     const n = rows.length;
     const avg = n ? rows.reduce((x, r) => x + r.T.pct, 0) / n : null;
@@ -245,15 +259,15 @@ const App = {
         <td class="r">${pct((100 * r.s1) / 90)}</td><td class="r">${pct((100 * r.s2) / 90)}</td>
         <td class="r strong ${r.T.pct < PASS_LINE ? 'low' : 'ok'}">${pct(r.T.pct)}</td>
         <td class="r">${hms(r.T.secs)}</td><td class="r">${mmss(r.T.secs / r.T.n)}</td><td class="r">${icon('chevR')}</td></tr>`).join('');
-    const perMock = Array.from({ length: N_MOCKS }, (_, k) => {
-      const m = k + 1, mr = rows.filter(r => r.a.mock === m);
+    const perMock = mockKeys().map(m => {
+      const mr = rows.filter(r => r.a.mock === m);
       if (!mr.length) return `<tr><td class="strong">Mock ${m}</td><td class="r">0</td><td class="r">—</td><td class="r">—</td><td class="r">—</td></tr>`;
       const ps = mr.map(r => r.T.pct), av = ps.reduce((x, y) => x + y, 0) / ps.length;
       return `<tr><td class="strong">Mock ${m}</td><td class="r">${mr.length}</td><td class="r ${av < PASS_LINE ? 'low' : 'ok'} strong">${pct(av)}</td><td class="r">${pct(Math.max(...ps))}</td><td class="r">${pct(ps[ps.length - 1])}</td></tr>`;
     }).join('');
 
     this.shell('tracker', `
-      <div class="phead"><div><div class="eyebrow">Performance Tracker</div><h1>Tu evolución</h1>
+      <div class="phead"><div><div class="eyebrow">Performance Tracker · Mock Exams ${MY}</div><h1>Tu evolución</h1>
         <div class="sub">${n ? `${n} ${n === 1 ? 'examen completado' : 'exámenes completados'} · ${passed} por encima del 70 %` : 'Todavía no has completado ningún mock.'}</div></div></div>
       <div class="kpis">
         <div class="kpi hero"><div class="k">Nota media</div><div class="v">${avg == null ? '—' : pct(avg)}</div><div class="d">de todos los intentos</div></div>
@@ -287,7 +301,7 @@ const App = {
         <button class="btn danger" data-a="wipe">${icon('trash')} Borrar historial</button>
       </div>`);
     this.evoChart(this.el.querySelector('#evo'), rows);
-    this.el.querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { this.rv = null; location.hash = '#/mocks/result/' + tr.dataset.id; });
+    this.el.querySelectorAll('tr.click').forEach(tr => tr.onclick = () => { this.rv = null; location.hash = this.base + '/result/' + tr.dataset.id; });
     const sb = this.el.querySelector('[data-a=sync]');
     if (sb) sb.onclick = async () => {
       const inp = this.el.querySelector('.tokrow input'), err = this.el.querySelector('.syncp .err');
@@ -311,10 +325,10 @@ const App = {
     };
     this.el.querySelector('[data-a=bank]').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      try { const k = await importAnyBank(f); alert(k === 'practice' ? 'Preguntas de Practice actualizadas.' : 'Preguntas de los mocks actualizadas.'); this.renderTracker(); } catch (er) { alert(er.message); }
+      try { const k = await importAnyBank(f); alert(k === 'practice' ? 'Preguntas de Practice actualizadas.' : k === 'mocks27' ? 'Preguntas de los Mock Exams 2027 actualizadas.' : 'Preguntas de los Mock Exams 2026 actualizadas.'); this.renderTracker(); } catch (er) { alert(er.message); }
     };
     this.el.querySelector('[data-a=wipe]').onclick = () => {
-      if (confirm('¿Borrar todo el historial de intentos? Exporta antes una copia si quieres conservarlo.')) { Store.data.deleted.push(...Store.data.attempts.map(a => a.id)); Store.data.attempts = []; Store.save(); this.renderTracker(); }
+      if (confirm(`¿Borrar todo el historial de los Mock Exams ${MY}? Exporta antes una copia si quieres conservarlo.`)) { MX().deleted.push(...MX().attempts.map(a => a.id)); MX().attempts = []; Store.save(); this.renderTracker(); }
     };
   },
 
@@ -356,7 +370,7 @@ const App = {
         cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 1);
       };
       h.onmouseleave = () => { tip.style.opacity = 0; cross.setAttribute('opacity', 0); };
-      h.onclick = () => { this.rv = null; location.hash = '#/mocks/result/' + rows[+h.dataset.i].a.id; };
+      h.onclick = () => { this.rv = null; location.hash = this.base + '/result/' + rows[+h.dataset.i].a.id; };
       h.style.cursor = 'pointer';
     });
   },

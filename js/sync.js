@@ -53,7 +53,7 @@ const Sync = {
 
   payload() {
     const d = Store.data;
-    return JSON.stringify({ format: 'cfa-mocks-sync', v: 1, savedAt: d.savedAt || 0, attempts: d.attempts, current: d.current, topicOverrides: d.topicOverrides, prefs: d.prefs, deleted: d.deleted || [], practice: d.practice });
+    return JSON.stringify({ format: 'cfa-mocks-sync', v: 1, savedAt: d.savedAt || 0, attempts: d.attempts, current: d.current, topicOverrides: d.topicOverrides, prefs: d.prefs, deleted: d.deleted || [], practice: d.practice, m27: d.m27 });
   },
 
   async pull() {
@@ -85,6 +85,7 @@ const Sync = {
     const current = cands.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
     // practice: answer log merged by timestamp, sessions by id, quiz in progress by last save
     const LP = L.practice, RP = remote.practice || { log: {}, sessions: [], current: null };
+    migratePractice(LP); migratePractice(RP);
     const log = {};
     new Set([...Object.keys(LP.log || {}), ...Object.keys(RP.log || {})]).forEach(q => {
       const m = new Map();
@@ -96,14 +97,25 @@ const Sync = {
     const pdone = new Set(ps.keys());
     const pc = [LP.current, RP.current].filter(c => c && !pdone.has(c.id) && !deleted.includes(c.id)).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
     const practice = { log, sessions: [...ps.values()].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt)), current: pc };
-    Object.assign(L, { deleted, attempts, topicOverrides, prefs, current, practice, savedAt: Math.max(L.savedAt || 0, remote.savedAt || 0) });
+    // Mock Exams 2027: same rules as the 2026 mocks, on their own lists
+    const LM = L.m27, RM = remote.m27 || {};
+    const del27 = [...new Set([...(LM.deleted || []), ...(RM.deleted || [])])];
+    const by27 = new Map();
+    [...(RM.attempts || []), ...LM.attempts].forEach(a => { if (!del27.includes(a.id)) by27.set(a.id, a); });
+    const att27 = [...by27.values()].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
+    const done27 = new Set(att27.map(a => a.id));
+    const cur27 = [LM.current, RM.current].filter(c => c && !done27.has(c.id) && !del27.includes(c.id)).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
+    const ov27 = remoteNewer ? { ...LM.topicOverrides, ...RM.topicOverrides } : { ...RM.topicOverrides, ...LM.topicOverrides };
+    const m27 = { attempts: att27, current: cur27, topicOverrides: ov27, deleted: del27 };
+    Object.assign(L, { deleted, attempts, topicOverrides, prefs, current, practice, m27, savedAt: Math.max(L.savedAt || 0, remote.savedAt || 0) });
     Store.save(true);
     return this.fingerprint(L) !== before;
   },
   fingerprint(d) {
     const p = d.practice || {};
     return JSON.stringify([d.attempts.map(a => a.id), d.current && [d.current.id, d.current.savedAt], d.topicOverrides, d.deleted,
-      Object.values(p.log || {}).reduce((n, l) => n + l.length, 0), (p.sessions || []).map(x => x.id), p.current && [p.current.id, p.current.savedAt]]);
+      Object.values(p.log || {}).reduce((n, l) => n + l.length, 0), (p.sessions || []).map(x => x.id), p.current && [p.current.id, p.current.savedAt],
+      d.m27 && [d.m27.attempts.map(a => a.id), d.m27.current && [d.m27.current.id, d.m27.current.savedAt], d.m27.topicOverrides, d.m27.deleted]]);
   },
 
   /* pull + merge + push. Returns true if local data changed. */

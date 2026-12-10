@@ -4,7 +4,7 @@
 const PS = {
   log() { return Store.data.practice.log; },
   latest(qid) { const l = this.log()[qid]; return l && l.length ? l[l.length - 1] : null; },
-  qids(r) { return reading(r).qs.map((_, i) => `${r}-${i}`); },
+  qids(r) { return reading(r).qs.map((q, i) => `${r}-${q.id ?? i}`); },
   readingStats(r) {
     const ids = this.qids(r);
     // acc = cumulative: correct answers / all answers given (every attempt counts)
@@ -45,7 +45,7 @@ function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.fl
 /* ---------------- views ---------------- */
 const Practice = {
   route(h) {
-    if (!PBANK) return App.renderImport('practice');
+    if (!practiceReady()) return App.renderImport('practice');
     if (h.startsWith('#/practice/topic/')) return this.renderTopic(h.split('/')[3]);
     if (h.startsWith('#/practice/custom')) return this.renderCustom();
     if (h.startsWith('#/practice/tracker')) return this.renderTracker();

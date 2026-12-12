@@ -214,7 +214,7 @@ a.brand{color:inherit;text-decoration:none}
 @media (max-width:980px){.launch{grid-template-columns:1fr}.lside+.lside{border-left:0;border-top:1px solid var(--c-line)}.lside{min-height:0}}
 .lside .ltitle{font-size:30px;font-weight:700;letter-spacing:-.5px}
 .lside .ldesc{color:var(--c-ink2);margin-top:8px;max-width:420px;font-size:14px}
-.lside .lstats{display:flex;gap:26px;margin-top:auto;padding-top:24px;border-top:1px solid var(--c-line2);font-size:13px;color:var(--c-ink2)}
+.lside .lstats{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:auto;padding-top:24px;padding-right:86px;border-top:1px solid var(--c-line2);font-size:13px;color:var(--c-ink2)}
 .lside .lstats b{color:var(--c-ink);font-size:15px}
 .lside .lcur{position:absolute;top:30px;right:34px;font-size:12px;font-weight:700;color:var(--c-warn);display:flex;align-items:center;gap:6px}
 .lside .lcur .ico{width:10px;height:10px}

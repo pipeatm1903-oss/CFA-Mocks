@@ -159,7 +159,7 @@ const Practice = {
         <div class="panel cpick"><div class="ctools"><h3>1 · Temario</h3><span><button class="lnk" data-a="selall">Todo</button> · <button class="lnk" data-a="selnone">Nada</button></span></div>${groups}</div>
         <div class="panel cside">
           <h3>2 · Qué preguntas</h3>
-          <div class="seg block">${[['all', 'Todas'], ['new', 'No hechas'], ['wrong', 'Falladas']].map(([k, l]) => `<button type="button" data-f="${k}" class="${cq.filter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+          <div class="seg block">${[['all', 'Todas'], ['new', 'No hechas'], ['wrong', 'Falladas'], ['mk', 'Marcadas'], ['wm', 'Falladas + marcadas']].map(([k, l]) => `<button type="button" data-f="${k}" class="${cq.filter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
           <h3 style="margin-top:22px">3 · Cuántas</h3>
           <div class="nrow"><input type="range" min="1" max="${Math.max(1, pool.length)}" value="${Math.max(1, n)}" ${pool.length ? '' : 'disabled'}><input type="number" min="1" max="${pool.length}" value="${n}" ${pool.length ? '' : 'disabled'}></div>
           <div class="presets">${[10, 20, 30, 45, 60, 90].map(v => `<button type="button" class="lnk" data-n="${v}">${v}</button>`).join('')}<button type="button" class="lnk" data-n="${pool.length}">todas</button></div>
@@ -182,7 +182,7 @@ const Practice = {
       const ids = shuffle([...this.customPool()]).slice(0, Math.min(cq.n, pool.length));
       const topics = [...new Set([...cq.sel].map(r => reading(r).t))];
       const title = cq.sel.size === 1 ? `Custom · Reading ${[...cq.sel][0]}` : `Custom · ${topics.length === 1 ? PTOPIC_NAME[topics[0]] : topics.length + ' topics'}`;
-      PQuiz.start({ kind: 'custom', title: title + (cq.filter === 'wrong' ? ' (falladas)' : cq.filter === 'new' ? ' (no hechas)' : ''), qids: ids, section: 'Custom Quiz' });
+      PQuiz.start({ kind: 'custom', title: title + ({ wrong: ' (falladas)', new: ' (no hechas)', mk: ' (marcadas)', wm: ' (falladas + marcadas)' }[cq.filter] || ''), qids: ids, section: 'Custom Quiz' });
     };
     this.bindResume();
   },
@@ -190,7 +190,8 @@ const Practice = {
     const cq = this.cq;
     return [...cq.sel].sort((a, b) => a - b).flatMap(r => PS.qids(r)).filter(id => {
       const l = PS.latest(id);
-      return cq.filter === 'all' || (cq.filter === 'new' ? !l : l && !l[2]);
+      const wrong = !!(l && !l[2]);
+      return cq.filter === 'all' || (cq.filter === 'new' ? !l : cq.filter === 'wrong' ? wrong : cq.filter === 'mk' ? isMarked(id) : wrong || isMarked(id));
     });
   },
 
@@ -278,27 +279,28 @@ const Practice = {
     const rv = this.rv;
     const st = i => (s.ans[i] < 0 ? 'na' : s.ans[i] === pq(s.qids[i]).c ? 'ok' : 'ko');
     const counts = { all: s.qids.length, ko: 0, na: 0, ok: 0, fl: 0 };
-    s.qids.forEach((_, i) => { counts[st(i)]++; if (s.flag && s.flag[i]) counts.fl++; });
+    s.qids.forEach((q, i) => { counts[st(i)]++; if (isMarked(q)) counts.fl++; });
     const F = [['all', 'Todas'], ['ko', 'Incorrectas'], ['na', 'Sin responder'], ['ok', 'Correctas'], ['fl', 'Marcadas']];
     App.el.querySelector('.seg.filt').innerHTML = F.map(([k, l]) => `<button type="button" data-f="${k}" class="${rv.filter === k ? 'on' : ''}">${l}<span class="c">${counts[k]}</span></button>`).join('');
     App.el.querySelectorAll('.seg.filt button').forEach(b => b.onclick = () => { rv.filter = b.dataset.f; rv.limit = 25; this.renderSessionList(s); });
-    const idx = s.qids.map((_, i) => i).filter(i => rv.filter === 'all' || (rv.filter === 'fl' ? s.flag && s.flag[i] : st(i) === rv.filter));
-    const html = idx.slice(0, rv.limit).map(i => reviewCard(pq(s.qids[i]), s.ans[i], `Pregunta ${i + 1}`, `R${s.qids[i].split('-')[0]}`, st(i), s.flag && s.flag[i], s.qt[i], pvig(s.qids[i]))).join('') || `<div class="empty-note">No hay preguntas en este filtro.</div>`;
+    const idx = s.qids.map((_, i) => i).filter(i => rv.filter === 'all' || (rv.filter === 'fl' ? isMarked(s.qids[i]) : st(i) === rv.filter));
+    const html = idx.slice(0, rv.limit).map(i => reviewCard(pq(s.qids[i]), s.ans[i], `Pregunta ${i + 1}`, `R${s.qids[i].split('-')[0]}`, st(i), isMarked(s.qids[i]), s.qt[i], pvig(s.qids[i]), s.qids[i])).join('') || `<div class="empty-note">No hay preguntas en este filtro.</div>`;
     const list = App.el.querySelector('#qlist');
     list.innerHTML = html + (idx.length > rv.limit ? `<div class="more"><button class="btn ghost" type="button">Mostrar más (${idx.length - rv.limit} restantes)</button></div>` : '<div style="height:50px"></div>');
     const more = list.querySelector('.more button'); if (more) more.onclick = () => { rv.limit += 25; this.renderSessionList(s); };
+    list.querySelectorAll('.mkbtn').forEach(b => b.onclick = () => { setMark(b.dataset.q, !isMarked(b.dataset.q)); Store.save(); const y = window.scrollY; this.renderSessionList(s); window.scrollTo(0, y); });
   },
 };
 
-function reviewCard(q, a, label, tag, st, flagged, secs, vig) {
+function reviewCard(q, a, label, tag, st, flagged, secs, vig, qid) {
   const pillTxt = { ok: 'Correcta', ko: 'Incorrecta', na: 'Sin responder' }[st];
   const opts = q.o.map((o, k) => {
     const isC = k === q.c, isU = a === k;
     const tags = (isC ? `<span class="pill ok">${icon('check')} Respuesta correcta</span>` : '') + (isU ? `<span class="pill ${isC ? 'ok' : 'ko'}">Tu respuesta</span>` : '');
-    return `<div class="ropt ${isC ? 'correct' : isU ? 'wrong' : ''}"><div class="lt">${'ABC'[k]}</div><div class="bx">${tags ? `<div class="tags">${tags}</div>` : ''}<div class="ans">${o}</div>${q.of && q.of[k] ? `<div class="fb">${q.of[k]}</div>` : ''}</div></div>`;
+    return `<div class="ropt ${isC ? 'correct' : isU ? 'wrong' : ''}"><div class="lt">${'ABCDEF'[k]}</div><div class="bx">${tags ? `<div class="tags">${tags}</div>` : ''}<div class="ans">${o}</div>${q.of && q.of[k] ? `<div class="fb">${q.of[k]}</div>` : ''}</div></div>`;
   }).join('');
-  return `<article class="qrev ${st}"><div class="qh"><span class="qn">${label}</span><span class="pill ${st}">${pillTxt}</span>${flagged ? `<span class="flagged">${icon('flag')} Marcada</span>` : ''}
-    <span class="qmeta"><span>${tag}</span>${secs != null ? `<span>${mmss(secs)} en la pregunta</span>` : ''}</span></div>
+  return `<article class="qrev ${st}"><div class="qh"><span class="qn">${label}</span><span class="pill ${st}">${pillTxt}</span>${flagged && !qid ? `<span class="flagged">${icon('flag')} Marcada</span>` : ''}
+    <span class="qmeta"><span>${tag}</span>${secs != null ? `<span>${mmss(secs)} en la pregunta</span>` : ''}</span>${qid ? `<button class="mkbtn ${flagged ? 'on' : ''}" type="button" data-q="${qid}">${icon('flag')} ${flagged ? 'Marcada' : 'Marcar'}</button>` : ''}</div>
     <div class="qbody">${vigBlock(vig)}<div class="stem">${q.stem}</div>${opts}${q.f ? `<div class="fbx"><div class="fbh">Explicación</div>${q.f}</div>` : ''}</div></article>`;
 }
 
@@ -311,7 +313,7 @@ const PQuiz = {
     if (cur && !confirm(`Tienes un quiz en curso (${cur.title}). ¿Descartarlo y empezar este?`)) return;
     if (cur) Store.data.deleted.push(cur.id);
     const n = qids.length;
-    Store.data.practice.current = { id: 'p' + Date.now(), kind, title, section, qids, idx: 0, ans: Array(n).fill(-1), struck: Array.from({ length: n }, () => [0, 0, 0]), flag: Array(n).fill(0), qt: Array(n).fill(0), startedAt: new Date().toISOString() };
+    Store.data.practice.current = { id: 'p' + Date.now(), kind, title, section, qids, idx: 0, ans: Array(n).fill(-1), struck: Array.from({ length: n }, () => [0, 0, 0]), flag: qids.map(q => (isMarked(q) ? 1 : 0)), qt: Array(n).fill(0), startedAt: new Date().toISOString() };
     Store.save();
     this.open();
   },
@@ -347,7 +349,7 @@ const PQuiz = {
     $('.s-title').innerHTML = `<strong>Section:</strong> ${esc(this.c.section || this.c.title)}`;
     $('.next').onclick = () => this.go(this.c.idx + 1);
     $('.back').onclick = () => this.go(this.c.idx - 1);
-    $('.flag-btn').onclick = () => { const c = this.c; c.flag[c.idx] = c.flag[c.idx] ? 0 : 1; this.paintNav(); this.paintFlag(); Store.save(); };
+    $('.flag-btn').onclick = () => { const c = this.c; c.flag[c.idx] = c.flag[c.idx] ? 0 : 1; setMark(c.qids[c.idx], c.flag[c.idx]); this.paintNav(); this.paintFlag(); Store.save(); };
     $('.finish-button').onclick = () => this.confirmFinish();
     $('.exit').onclick = () => this.exit();
     const sc = $('.nav-scroll');
@@ -396,12 +398,12 @@ const PQuiz = {
       if (done) { if (k === q.c) cls.push('ok'); if (k === a && a !== q.c) cls.push('ko'); if (k === a) cls.push('sel'); }
       else if (c.struck[i][k]) cls.push('struck');
       const of = done && q.of && q.of[k] ? `<div class="ofb">${q.of[k]}</div>` : '';
-      return `<div class="${cls.join(' ')}" data-i="${k}"><div class="letter">${'ABC'[k]}</div><div class="box">${o}${of}</div></div>`;
+      return `<div class="${cls.join(' ')}" data-i="${k}"><div class="letter">${'ABCDEF'[k]}</div><div class="box">${o}${of}</div></div>`;
     }).join('');
     let verdict = '';
     if (done) {
       const ok = a === q.c;
-      verdict = `<div class="verdict-bar ${ok ? 'good' : 'bad'}">${icon(ok ? 'check' : 'close')}<b>${ok ? 'Correct' : 'Incorrect'}</b>${ok ? '' : `<span>Correct answer: ${'ABC'[q.c]}</span>`}</div>
+      verdict = `<div class="verdict-bar ${ok ? 'good' : 'bad'}">${icon(ok ? 'check' : 'close')}<b>${ok ? 'Correct' : 'Incorrect'}</b>${ok ? '' : `<span>Correct answer: ${'ABCDEF'[q.c]}</span>`}</div>
         ${q.f ? `<div class="explain"><div class="eh">Explanation</div>${q.f}</div>` : ''}`;
     }
     this.$('.item').innerHTML = `${vigBlock(pvig(c.qids[i]))}<div class="stem">${q.stem}</div><div class="answer-options ${done ? 'locked' : ''}">${opts}</div>${verdict}`;

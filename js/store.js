@@ -133,6 +133,9 @@ function pq(qid) {
 /* shared case (vignette) of a question, if any */
 function pvig(qid) { const R = reading(+qid.split('-')[0]), q = pq(qid); return q && q.vi != null && R.vig ? R.vig[q.vi] : ''; }
 /* the question file is the new one (stable ids) */
+/* marked questions: shared by every quiz, kept until unmarked */
+function isMarked(qid) { const m = Store.data.practice.marks && Store.data.practice.marks[qid]; return !!(m && m[1]); }
+function setMark(qid, on) { (Store.data.practice.marks ||= {})[qid] = [Date.now(), on ? 1 : 0]; }
 function practiceReady() { return !!(PBANK && PBANK.ids); }
 /* old history used "<reading>-<position>": move it to the stable ids (idempotent) */
 function migratePractice(P) {
@@ -169,6 +172,7 @@ const Store = {
     this.data.practice ||= {};
     this.data.practice.log ||= {};        // qid -> [[timestamp, answerIdx, correct(0/1), seconds]]
     this.data.practice.sessions ||= [];   // finished quizzes
+    this.data.practice.marks ||= {};      // qid -> [timestamp, on(0/1)]: questions marked to review later (any quiz)
     this.data.practice.current ||= null;  // quiz in progress
     return this.data;
   },

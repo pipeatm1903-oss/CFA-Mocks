@@ -1,4 +1,4 @@
-const CACHE = 'cfa-mocks-v8';
+const CACHE = 'cfa-mocks-v10';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/fonts.css', 'css/app.css', 'css/exam.css',
   'js/icons.js', 'js/store.js', 'js/sync.js', 'js/exam.js', 'js/practice.js', 'js/app.js', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/open-sans-latin-400-normal.woff2', 'fonts/open-sans-latin-400-italic.woff2', 'fonts/open-sans-latin-500-normal.woff2',

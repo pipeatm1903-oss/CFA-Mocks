@@ -96,7 +96,9 @@ const Sync = {
     [...(RP.sessions || []), ...(LP.sessions || [])].forEach(x => { if (!deleted.includes(x.id)) ps.set(x.id, x); });
     const pdone = new Set(ps.keys());
     const pc = [LP.current, RP.current].filter(c => c && !pdone.has(c.id) && !deleted.includes(c.id)).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
-    const practice = { log, sessions: [...ps.values()].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt)), current: pc };
+    const marks = { ...(RP.marks || {}) };
+    Object.entries(LP.marks || {}).forEach(([q, m]) => { if (!marks[q] || m[0] >= marks[q][0]) marks[q] = m; });
+    const practice = { log, marks, sessions: [...ps.values()].sort((a, b) => a.finishedAt.localeCompare(b.finishedAt)), current: pc };
     // Mock Exams 2027: same rules as the 2026 mocks, on their own lists
     const LM = L.m27, RM = remote.m27 || {};
     const del27 = [...new Set([...(LM.deleted || []), ...(RM.deleted || [])])];
@@ -114,7 +116,7 @@ const Sync = {
   fingerprint(d) {
     const p = d.practice || {};
     return JSON.stringify([d.attempts.map(a => a.id), d.current && [d.current.id, d.current.savedAt], d.topicOverrides, d.deleted,
-      Object.values(p.log || {}).reduce((n, l) => n + l.length, 0), (p.sessions || []).map(x => x.id), p.current && [p.current.id, p.current.savedAt],
+      Object.values(p.log || {}).reduce((n, l) => n + l.length, 0), (p.sessions || []).map(x => x.id), p.current && [p.current.id, p.current.savedAt], Object.values(p.marks || {}).reduce((n, m) => n + m[0] + m[1], 0),
       d.m27 && [d.m27.attempts.map(a => a.id), d.m27.current && [d.m27.current.id, d.m27.current.savedAt], d.m27.topicOverrides, d.m27.deleted]]);
   },
 
